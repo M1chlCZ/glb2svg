@@ -48,10 +48,18 @@ npx glb2svg model.glb model.svg --class-prefix brand- --width 256 --height 256
 npx glb2svg model.glb sheet.svg --views front,top,side,iso --layout sheet
 npx glb2svg model.glb sheet.svg --views front,side --dimensions
 npx glb2svg model.glb model.svg --fills material
+npx glb2svg models/ --out-dir public/fallbacks --recursive --manifest manifest.json
+npx glb2svg first.glb second.glb --out-dir public/fallbacks
 ```
 
 The CLI writes the SVG through a temporary file in the target directory and an
 atomic rename. It never opens a network connection.
+
+In batch mode, each input may be a GLB file or a directory. Directory inputs
+keep their relative paths under the output directory, so `models/nested/a.glb`
+becomes `<out-dir>/nested/a.svg`. The command converts files one at a time and
+continues after a failed file; it returns `1` when any input failed. Two
+inputs that map to the same output path are a usage error.
 
 | Option | Default | Description |
 | --- | --- | --- |
@@ -63,6 +71,9 @@ atomic rename. It never opens a network connection.
 | `--layout <mode>` | `single` | `single` renders one full-size view, `sheet` tiles the views with labels. |
 | `--dimensions` | off | Draw width, height and depth dimension lines with millimetre labels. |
 | `--fills <mode>` | `role` | `role` uses the semantic-role colors, `material` uses each primitive's glTF base color factor. See [Material fills](#material-fills). |
+| `--out-dir <directory>` | off | Batch mode: convert every input into this directory. |
+| `--recursive` | off | Include GLB files in subdirectories of directory inputs. |
+| `--manifest <file>` | off | Write a JSON manifest with the input, output and SHA-256 of each written file. |
 
 Each prefix is written directly before the generated name. Include a trailing
 separator in the prefix when you want one; the defaults do (`glb2svg-` and
@@ -71,7 +82,8 @@ separator in the prefix when you want one; the defaults do (`glb2svg-` and
 Exit codes:
 
 - `0` on success.
-- `1` when the input cannot be read or rendered.
+- `1` when an input cannot be read or rendered. A batch continues after the
+  failed file and returns `1` at the end.
 - `2` on usage errors.
 
 ## Spec sheet

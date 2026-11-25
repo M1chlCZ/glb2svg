@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -225,5 +226,122 @@ describe("runCli", () => {
       await runCli([input, join(directory, "d.svg"), "--fills=material"], io),
     ).toBe(0);
     expect(io.stderrText.length).toBeGreaterThan(0);
+  });
+});
+
+describe("batch mode", () => {
+  it("converts a directory recursively with a manifest", async () => {
+    const directory = tempDirectory();
+    const models = join(directory, "models");
+    mkdirSync(join(models, "nested"), { recursive: true });
+    writeFileSync(join(models, "a.glb"), createStudioFixture());
+    writeFileSync(join(models, "nested", "b.glb"), createStudioFixture());
+    writeFileSync(join(models, "notes.txt"), "skip");
+    const outDir = join(directory, "out");
+    const manifest = join(directory, "manifest.json");
+    const io = createIo();
+
+    expect(
+      await runCli(
+        [models, "--out-dir", outDir, "--recursive", "--manifest", manifest],
+        io,
+      ),
+    ).toBe(0);
+
+    const a = readFileSync(join(outDir, "a.svg"), "utf8");
+    const b = readFileSync(join(outDir, "nested", "b.svg"), "utf8");
+    expect(a.startsWith("<svg")).toBe(true);
+    expect(b.startsWith("<svg")).toBe(true);
+
+    const entries = JSON.parse(readFileSync(manifest, "utf8")) as Array<{
+      input: string;
+      output: string;
+      sha256: string;
+    }>;
+    expect(entries).toHaveLength(2);
+    expect(entries[0]!.input).toBe(join(models, "a.glb"));
+    expect(entries[0]!.sha256).toBe(
+      createHash("sha256").update(a).digest("hex"),
+    );
+    expect(io.stderrText).toEqual([]);
+  });
+
+  it("skips nested directories without --recursive", async () => {
+    const directory = tempDirectory();
+    const models = join(directory, "models");
+    mkdirSync(join(models, "nested"), { recursive: true });
+    writeFileSync(join(models, "a.glb"), createStudioFixture());
+    writeFileSync(join(models, "nested", "b.glb"), createStudioFixture());
+    const outDir = join(directory, "out");
+    const io = createIo();
+
+    expect(await runCli([models, "--out-dir", outDir], io)).toBe(0);
+    expect(readFileSync(join(outDir, "a.svg"), "utf8").startsWith("<svg")).toBe(
+      true,
+    );
+    expect(() => readFileSync(join(outDir, "nested", "b.svg"))).toThrow();
+  });
+
+  it("accepts several file inputs", async () => {
+    const directory = tempDirectory();
+    const first = join(directory, "first.glb");
+    const second = join(directory, "second.glb");
+    writeFileSync(first, createStudioFixture());
+    writeFileSync(second, createMaterialFixture());
+    const outDir = join(directory, "out");
+    const io = createIo();
+
+    expect(await runCli([first, second, "--out-dir", outDir], io)).toBe(0);
+    expect(readFileSync(join(outDir, "first.svg"), "utf8")).toContain("<svg");
+    expect(readFileSync(join(outDir, "second.svg"), "utf8")).toContain("<svg");
+  });
+
+  it("continues after a broken file and returns 1", async () => {
+    const directory = tempDirectory();
+    const good = join(directory, "good.glb");
+    const broken = join(directory, "broken.glb");
+    writeFileSync(good, createStudioFixture());
+    writeFileSync(broken, "not a glb");
+    const outDir = join(directory, "out");
+    const io = createIo();
+
+    expect(await runCli([good, broken, "--out-dir", outDir], io)).toBe(1);
+    expect(readFileSync(join(outDir, "good.svg"), "utf8")).toContain("<svg");
+    expect(io.stderrText.some((line) => line.includes("broken.glb"))).toBe(
+      true,
+    );
+  });
+
+  it("rejects two inputs that map to one output", async () => {
+    const directory = tempDirectory();
+    const first = join(directory, "one");
+    const second = join(directory, "two");
+    mkdirSync(first);
+    mkdirSync(second);
+    writeFileSync(join(first, "same.glb"), createStudioFixture());
+    writeFileSync(join(second, "same.glb"), createStudioFixture());
+    const io = createIo();
+
+    expect(
+      await runCli(
+        [join(first, "same.glb"), join(second, "same.glb"), "--out-dir", join(directory, "out")],
+        io,
+      ),
+    ).toBe(2);
+    expect(io.stderrText.some((line) => line.includes("same output"))).toBe(
+      true,
+    );
+  });
+
+  it("requires --out-dir for batch options", async () => {
+    const directory = tempDirectory();
+    const input = writeInput(directory, createStudioFixture());
+    const output = join(directory, "output.svg");
+    const io = createIo();
+
+    expect(
+      await runCli([input, output, "--manifest", join(directory, "m.json")], io),
+    ).toBe(2);
+    expect(await runCli([input, output, "--recursive"], io)).toBe(2);
   });
 });

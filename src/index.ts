@@ -28,4 +28,4 @@ export {
 } from "./user-data.js";
 export type { StudioSemanticRole } from "./user-data.js";
 export { CLI_USAGE, runCli } from "./cli.js";
-export type { CliIo } from "./cli.js";
+export type { BatchManifestEntry, CliIo } from "./cli.js";

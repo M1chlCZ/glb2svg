@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-11-25
+
+### Added
+
+- Batch mode through `--out-dir`, `--recursive` and `--manifest`. Inputs may
+  be GLB files or directories; directory inputs keep their relative paths
+  under the output directory.
+- `BatchManifestEntry` export with the input, output and SHA-256 of each
+  written file.
+
+### Changed
+
+- A batch continues after a failed file and returns exit code 1 when any input
+  failed. Two inputs that map to the same output path are a usage error.
+
 ## [0.3.0] - 2026-10-13
 
 ### Added
